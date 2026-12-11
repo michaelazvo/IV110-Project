@@ -1,0 +1,17 @@
+#!/bin/bash
+#PBS -N iv110_download
+#PBS -l select=1:ncpus=1:mem=8gb:scratch_local=1gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+# Raw 1kGP high-coverage phased VCFs (~31 GB). Submitted by run_pipeline.sh
+# only if some raw file is missing; wget -c resumes partial downloads.
+
+set -euo pipefail
+source /storage/brno2/home/dusky_v/iv110-shared/scripts/config.sh
+
+mkdir -p "$LOG_DIR"
+exec > "$LOG_DIR/download.log" 2>&1
+
+echo "Job: ${PBS_JOBID:-none} | node: $(hostname) | started: $(date)"
+bash "$PROJECT/scripts/download_genomes.sh"
+echo "Finished: $(date)"

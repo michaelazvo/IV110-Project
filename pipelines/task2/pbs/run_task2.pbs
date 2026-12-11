@@ -1,0 +1,41 @@
+#!/bin/bash
+#PBS -N iv110_task2
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -l walltime=03:00:00
+#PBS -j oe
+# Mini-task 2: nucleotide composition and diversity per gene family (CDS).
+# Submit from the project root:   qsub -v PROJECT=$PWD pipelines/task2/pbs/run_task2.pbs
+# Paths and settings: pipelines/task2/config.sh
+set -euo pipefail
+cd "${PROJECT:?submit with: qsub -v PROJECT=\$PWD pipelines/task2/pbs/run_task2.pbs}"
+module load samtools bcftools
+source pipelines/task2/config.sh
+mkdir -p $OUT/genes_by_chr $FIGURES
+test -s $MASK || { echo "mask not found: $MASK (see pipelines/task2/README.md)"; exit 1; }
+
+echo "1. common deletions  $(date +%H:%M)"
+bash $SCRIPTS/make_common_deletions.sh $VCF_PATTERN $OUT/common_deletions.bed $MIN_DEL_AF
+python3 $SCRIPTS/gene_deletions.py $ANNOTATION $OUT/common_deletions.bed $OUT/genes_deletions.tsv
+
+echo "2. genes, one chromosome per process  $(date +%H:%M)"
+one_chromosome() {
+    set -e
+    python3 $SCRIPTS/gene_table_cds.py chr$1 $ANNOTATION $GTF "$(printf "$VCF_PATTERN" "$1")" \
+        $REFERENCE $MASK $OUT/genes_by_chr/genes_cds_chr$1.tsv > $OUT/genes_by_chr/chr$1.log 2>&1
+    echo "   chr$1 done $(date +%H:%M)"
+}
+export -f one_chromosome
+export SCRIPTS ANNOTATION GTF VCF_PATTERN REFERENCE MASK OUT
+echo $CHROMOSOMES | tr ' ' '\n' | xargs -P $N_PARALLEL -I{} bash -c 'one_chromosome {}'
+first=$(echo $CHROMOSOMES | cut -d' ' -f1)
+head -1 $OUT/genes_by_chr/genes_cds_chr$first.tsv > $OUT/genes_cds_all.tsv
+for c in $CHROMOSOMES; do tail -n +2 $OUT/genes_by_chr/genes_cds_chr$c.tsv >> $OUT/genes_cds_all.tsv; done
+
+echo "3. families  $(date +%H:%M)"
+python3 $SCRIPTS/family_table_cds.py $OUT/genes_cds_all.tsv $OUT/families_cds.tsv $OUT/summary_cds.txt \
+    $MIN_GENES $MIN_ACCESSIBLE $OUT/genes_deletions.tsv
+
+echo "4. figures  $(date +%H:%M)"
+python3 $SCRIPTS/plot_cds.py $OUT/families_cds.tsv $FIGURES
+python3 $SCRIPTS/plot_final.py $OUT/families_cds.tsv $OUT/genes_cds_all.tsv $FIGURES
+echo "finished $(date)"

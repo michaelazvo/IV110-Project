@@ -1,0 +1,21 @@
+#!/bin/bash
+#PBS -N iv110_genomes
+#PBS -l select=1:ncpus=1:mem=2gb:scratch_local=1gb
+#PBS -l walltime=6:00:00
+#PBS -j oe
+
+set -euo pipefail
+
+PROJECT="/storage/brno2/home/dusky_v/iv110-shared"
+
+mkdir -p "$PROJECT/logs"
+
+exec > "$PROJECT/logs/download.log" 2>&1
+
+echo "Job ID: $PBS_JOBID"
+echo "Node: $(hostname)"
+echo "Start: $(date)"
+
+bash "$PROJECT/scripts/download_genomes.sh"
+
+echo "Download completed successfully: $(date)"

@@ -1,0 +1,38 @@
+#!/bin/bash
+#PBS -N michaela_genes
+#PBS -l select=1:ncpus=4:mem=8gb:scratch_local=1gb
+#PBS -l walltime=03:00:00
+#PBS -j oe
+set -euo pipefail
+
+P=/storage/brno2/home/dusky_v/iv110-shared
+cd $P
+module load samtools bcftools
+
+W=pipelines/michaela/learning
+OUTDIR=$W/genes_by_chr
+ANN=data/annotations/master_annotation_table_extended.tsv
+REF=data/reference/GRCh38_full_analysis_set_plus_decoy_hla.fa
+MASK=pipelines/michaela/data/20160622.allChr.mask.bed
+export W OUTDIR ANN REF MASK
+mkdir -p $OUTDIR
+
+# one chromosome = gene_table.py, the same command as for chr22
+one_chromosome() {
+    set -e
+    python3 $W/gene_table.py chr$1 $ANN data/processed/500samples/chr$1_500samples.vcf.gz \
+        $REF $MASK $OUTDIR/genes_chr$1.tsv > $OUTDIR/chr$1.log 2>&1
+    echo "chr$1 done $(date +%H:%M)"
+}
+export -f one_chromosome
+
+# chromosomes 1..22, four at a time
+seq 1 22 | xargs -P 4 -I{} bash -c 'one_chromosome {}'
+
+# join the 22 tables (header once)
+head -1 $OUTDIR/genes_chr1.tsv > $W/genes_all.tsv
+for c in $(seq 1 22); do tail -n +2 $OUTDIR/genes_chr$c.tsv >> $W/genes_all.tsv; done
+
+# families
+python3 $W/family_table.py $W/genes_all.tsv $W/families_all.tsv
+echo "finished $(date)"

@@ -1,0 +1,29 @@
+#!/bin/bash
+#PBS -N iv110_qc
+#PBS -l select=1:ncpus=4:mem=8gb:scratch_local=1gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+# Step 3: bcftools stats, summary tables, figures. Submitted by run_phase1.sh.
+
+set -euo pipefail
+source /storage/brno2/home/dusky_v/iv110-shared/scripts/config.sh
+
+mkdir -p "$LOG_DIR"
+exec > "$LOG_DIR/qc_${SAMPLE_TAG}.log" 2>&1
+
+module load bcftools
+
+PY=$(pick_python) || {
+    echo "ERROR: no Python with numpy + matplotlib found."
+    echo "       Set PYTHON=/path/to/python in scripts/config.sh"
+    exit 1
+}
+
+echo "Job: ${PBS_JOBID:-none} | node: $(hostname) | python: $PY | started: $(date)"
+
+bash "$PROJECT/scripts/run_qc.sh"
+"$PY" "$PROJECT/scripts/summarize_qc.py"
+"$PY" "$PROJECT/scripts/plot_tstv.py"
+"$PY" "$PROJECT/scripts/plot_qc.py"
+
+echo "Finished: $(date)"

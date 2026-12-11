@@ -1,0 +1,30 @@
+#!/bin/bash
+#PBS -N iv110_extract
+#PBS -l select=1:ncpus=8:mem=16gb:scratch_local=1gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+# Sample selection (if not done yet) + extraction + validation.
+# Submitted by run_pipeline.sh.
+
+set -euo pipefail
+source /storage/brno2/home/dusky_v/iv110-shared/scripts/config.sh
+
+mkdir -p "$LOG_DIR"
+exec > "$LOG_DIR/extract_${SAMPLE_TAG}.log" 2>&1
+
+module load bcftools
+
+echo "Job: ${PBS_JOBID:-none} | node: $(hostname) | started: $(date)"
+
+# Selection runs here (not on the frontend) so it can follow the raw-data
+# download job. An existing list is always reused -> same 500 people.
+if [[ -s "$SAMPLES" && -s "$SAMPLE_META" ]]; then
+    echo "Sample list exists, reusing: $SAMPLES"
+else
+    bash "$PROJECT/scripts/select_samples.sh"
+fi
+
+bash "$PROJECT/scripts/extract_samples.sh"
+bash "$PROJECT/scripts/validate_extraction.sh"
+
+echo "Finished: $(date)"

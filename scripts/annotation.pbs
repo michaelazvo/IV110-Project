@@ -1,0 +1,73 @@
+#!/bin/bash
+#PBS -N iv110_annot
+#PBS -l select=1:ncpus=1:mem=8gb:scratch_local=1gb
+#PBS -l walltime=03:00:00
+#PBS -j oe
+# Whole annotation branch: downloads -> GENCODE genes -> PANTHER/HGNC families
+# -> autosomes -> extended table. Submitted by run_pipeline.sh.
+#
+# Each step runs only if its output is missing or older than one of its
+# inputs (like 'make'). FORCE_ANNOTATION=1 rebuilds every step.
+
+set -euo pipefail
+source /storage/brno2/home/dusky_v/iv110-shared/scripts/config_annotation.sh
+
+mkdir -p "$LOG_DIR"
+exec > "$LOG_DIR/annotation.log" 2>&1
+
+S="$PROJECT/scripts"
+PANTHER="$ANNOT/PTHR19.0_human"
+GENES="$ANNOT/genes_gencode_v50.tsv"
+MASTER="$ANNOT/master_annotation_table.tsv"
+
+# true if $1 must be (re)built: missing, forced, or older than any input
+stale() {
+    local out="$1"; shift
+    [[ "${FORCE_ANNOTATION:-0}" == 1 || ! -s "$out" ]] && return 0
+    local in
+    for in in "$@"; do [[ "$in" -nt "$out" ]] && return 0; done
+    return 1
+}
+step() { echo; echo "=== $* ($(date '+%H:%M:%S')) ==="; }
+
+echo "Job: ${PBS_JOBID:-none} | node: $(hostname) | started: $(date)"
+mkdir -p "$ANNOT" "$PROJECT/qc"
+
+step "1/5 Downloads (GENCODE, HGNC, PANTHER, GRCh38, cytobands)"
+[[ -s "$GENCODE_GTF" ]] && echo "GENCODE present" || bash "$S/download_gencode.sh"
+[[ -s "$HGNC_FILE" ]]   && echo "HGNC present"    || bash "$S/download_hgnc.sh"
+[[ -s "$PANTHER" ]]     && echo "PANTHER present" || bash "$S/download_panther.sh"
+bash "$S/download_reference.sh"        # skips files that are already there
+
+step "2/5 GENCODE gene table"
+if stale "$GENES" "$GENCODE_GTF"; then
+    python3 "$S/prepare_gencode.py"
+else
+    echo "up to date: $GENES"
+fi
+
+step "3/5 Gene families (HGNC -> PANTHER)"
+if stale "$MASTER" "$GENES" "$HGNC_FILE" "$PANTHER"; then
+    python3 "$S/map_gene_families.py"
+    python3 "$S/validate_gene_families.py"
+else
+    echo "up to date: $MASTER"
+fi
+
+step "4/5 Autosomes only (chr1-22)"
+if stale "$ANNOT_AUTOSOMES" "$MASTER"; then
+    python3 "$S/filter_annotation_autosomes.py"
+    python3 "$S/validate_annotations.py"
+else
+    echo "up to date: $ANNOT_AUTOSOMES"
+fi
+
+step "5/5 Extended annotation table"
+if stale "$ANNOT_EXTENDED" "$ANNOT_AUTOSOMES" "$GENCODE_GTF" "$HGNC_FILE" "$REF_FASTA" "$CYTOBAND"; then
+    python3 "$S/extend_annotation.py"
+else
+    echo "up to date: $ANNOT_EXTENDED"
+fi
+
+echo
+echo "Finished: $(date)"

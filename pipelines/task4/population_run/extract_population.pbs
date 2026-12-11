@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+#PBS -N task4_pop_snv
+#PBS -l select=1:ncpus=4:mem=8gb:scratch_local=2gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+
+set -eo pipefail
+cd "${PBS_O_WORKDIR:?Submit with qsub from the upload directory}"
+if command -v module >/dev/null 2>&1; then
+    module load bcftools
+fi
+set -u
+
+vcf_dir=${VCF_DIR:?Set VCF_DIR with qsub -v}
+metadata=${SAMPLE_METADATA:?Set SAMPLE_METADATA to the local path of the panel on MetaCentrum}
+regions=${REGIONS_BED:-eligible_accessible_cds.bed}
+output=${OUT_DIR:-population_export}
+sample_col=${SAMPLE_COLUMN:-sample}
+pop_col=${SUPERPOP_COLUMN:-super_pop}
+workers=${WORKERS:-2}
+stem=${VCF_SUFFIX:-_500samples.vcf.gz}
+
+[[ $workers =~ ^[1-4]$ ]] || { echo 'WORKERS must be 1 to 4' >&2; exit 1; }
+[[ -s $metadata && -s $regions && ! -e $output ]] || { echo 'Check metadata, BED and that OUT_DIR is new' >&2; exit 1; }
+command -v bcftools >/dev/null || { echo 'bcftools is unavailable in the PBS environment' >&2; exit 1; }
+command -v python3 >/dev/null || { echo 'python3 is unavailable in the PBS environment' >&2; exit 1; }
+scratch=$(mktemp -d "${SCRATCHDIR:?Job requires PBS scratch}/task4-pop.XXXXXX")
+mkdir -p -- "$(dirname -- "$output")"
+stage=$(mktemp -d "$(dirname -- "$output")/.task4-pop-export.XXXXXX")
+trap 'status=$?; if (( status )); then echo "Extraction failed. Partial files are in $stage" >&2; fi' EXIT
+
+# Confirm this site's bcftools build handles half-calls and missing groups as expected.
+bcftools view -Oz -o "$scratch/synthetic.vcf.gz" fixtures/synthetic.vcf
+bcftools index -t "$scratch/synthetic.vcf.gz"
+bcftools query -l "$scratch/synthetic.vcf.gz" > "$scratch/synthetic.samples"
+python3 sample_groups.py build fixtures/synthetic.panel.tsv "$scratch/synthetic.samples" "$scratch/synthetic.groups" \
+    "$scratch/synthetic.group_counts.tsv" --per-population 2
+bash extract_chromosome.sh "$scratch/synthetic.vcf.gz" fixtures/synthetic.accessible.bed "$scratch/synthetic.groups" "$scratch/synthetic.counts.tsv.gz"
+diff -u <(tr -d '\r' < fixtures/synthetic.expected_counts.tsv) <(gzip -dc "$scratch/synthetic.counts.tsv.gz")
+echo 'Synthetic genotype check passed'
+
+bcftools query -l "$vcf_dir/chr1$stem" > "$scratch/chr1.samples"
+python3 sample_groups.py build "$metadata" "$scratch/chr1.samples" "$scratch/groups.tsv" \
+    "$stage/population_sample_counts.tsv" --sample-column "$sample_col" --population-column "$pop_col"
+
+for n in $(seq 1 22); do
+    chr=chr$n
+    vcf=$vcf_dir/$chr$stem
+    [[ -r $vcf && ( -r $vcf.tbi || -r $vcf.csi ) ]] || { echo "Missing VCF or index: $vcf" >&2; exit 1; }
+    bcftools query -l "$vcf" > "$scratch/$chr.samples"
+    python3 sample_groups.py check "$scratch/groups.tsv" "$scratch/$chr.samples"
+    awk -v chr="$chr" '$1 == chr' "$regions" > "$scratch/$chr.bed"
+done
+
+export vcf_dir stem scratch stage
+seq 1 22 | xargs -n 1 -P "$workers" bash -c '
+    set -euo pipefail
+    chr=chr$1
+    bash extract_chromosome.sh "$vcf_dir/$chr$stem" "$scratch/$chr.bed" "$scratch/groups.tsv" "$stage/$chr.population_counts.tsv.gz"
+    echo "Finished $chr"
+' _
+
+# Write provenance after all chromosome files finish, then publish the completed directory.
+{
+    printf 'key\tvalue\nschema_version\t1\nchromosome_count\t22\nsamples_per_population\t100\n'
+    printf 'regions_sha256\t%s\n' "$(sha256sum -- "$regions" | cut -d ' ' -f 1)"
+    printf 'bcftools_version\t%s\n' "$(bcftools --version | sed -n '1p')"
+} > "$stage/export_manifest.tsv"
+mv -T -- "$stage" "$output"
+echo "Population exports ready: $output"

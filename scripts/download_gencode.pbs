@@ -1,0 +1,10 @@
+#!/bin/bash
+#PBS -N iv110_gencode
+#PBS -l select=1:ncpus=1:mem=2gb:scratch_local=1gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+
+set -euo pipefail
+
+bash /storage/brno2/home/dusky_v/iv110-shared/scripts/download_gencode.sh \
+  > /storage/brno2/home/dusky_v/iv110-shared/logs/gencode_download.log 2>&1
