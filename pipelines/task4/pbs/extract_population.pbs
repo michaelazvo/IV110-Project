@@ -1,0 +1,27 @@
+#!/bin/bash
+#PBS -N iv110_task4_pop
+#PBS -l select=1:ncpus=4:mem=8gb:scratch_local=2gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+# Mini-task 4, step 4: allele counts of the five super-populations in the accessible CDS.
+# Submit from the project root:   qsub -v PROJECT=$PWD pipelines/task4/pbs/extract_population.pbs
+set -eo pipefail
+cd "${PROJECT:?submit with: qsub -v PROJECT=\$PWD pipelines/task4/pbs/extract_population.pbs}"
+module load bcftools
+source pipelines/task4/config.sh
+set -u
+test -s $OUT/accessible_cds.bed || { echo "run pipelines/task4/run_task4.sh first"; exit 1; }
+test ! -e $COUNTS || { echo "$COUNTS already exists"; exit 1; }
+
+# sample and super-population of the 500 people, without the header
+tail -n +2 $SAMPLES | cut -f1,3 > $SCRATCHDIR/groups.tsv
+mkdir -p $COUNTS.partial
+export OUT SCRIPTS VCF_DIR COUNTS SCRATCHDIR
+seq 1 22 | xargs -P 2 -I{} bash -c '
+    set -euo pipefail
+    awk -v c=chr{} "\$1 == c" $OUT/accessible_cds.bed > $SCRATCHDIR/chr{}.bed
+    bash $SCRIPTS/extract_chromosome.sh $VCF_DIR/chr{}_500samples.vcf.gz $SCRATCHDIR/chr{}.bed \
+        $SCRATCHDIR/groups.tsv $COUNTS.partial/chr{}.population_counts.tsv.gz
+    echo "chr{} done $(date +%H:%M)"'
+mv $COUNTS.partial $COUNTS      # the folder gets its final name only when every chromosome is done
+echo "finished $(date)"
