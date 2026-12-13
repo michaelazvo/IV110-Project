@@ -17,7 +17,8 @@ MetaCentrum (PBS) with `bcftools`, `samtools` and Python.
   scripts can be run directly, but the `.pbs` files will not work as they are.
 - `bcftools` and `samtools` 1.14 (on MetaCentrum: `module load bcftools samtools`)
 - Python 3.7 or newer with `numpy` and `matplotlib` (on MetaCentrum this comes with
-  the `bcftools` module)
+  the `bcftools` module). Mini-task 4 needs Python 3.10 or newer with `pandas` and
+  `scipy`, see `pipelines/task4/README.md`
 - Internet access for the downloads (1000 Genomes, GENCODE, HGNC, PANTHER, GRCh38)
 - Disk space: several tens of GB (the raw 1000 Genomes VCFs alone take ~31 GB)
 
