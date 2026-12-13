@@ -12,8 +12,8 @@ task1/
 ├── config.sh            all paths and settings (the only place with paths)
 ├── pbs/run_task1.pbs    one MetaCentrum job that runs every step
 ├── scripts/             analysis scripts (take paths as arguments)
-├── tests/run_tests.py   21 checks on synthetic data, no cluster needed
-└── results/             outputs of a run (not in git)
+├── README.md            description of the code and how to run it
+└── tests/run_tests.py   21 checks on synthetic data, no cluster needed
 ```
 
 ## Steps
