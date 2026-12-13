@@ -1,9 +1,9 @@
-# IV110 Group 3 - mini-task 1: variant density and MAF distribution per gene family
+# Task 1: variant density and MAF distribution per gene family
 
 How much genetic variation does each PANTHER gene family carry in its **coding sequence (CDS)**, and how rare or common are its variants? 
 Input: the shared data of Phase 1 (500 unrelated 1000 Genomes individuals, 100 per super-population, chr1-22, GRCh38; annotation table with PANTHER families).
 
-The pipeline runs on its own from the Phase 1 data and the public accessibility mask. Using the gene set of mini-task 2 is an optional bonus (see below).
+The pipeline runs on its own from the Phase 1 data and the public accessibility mask. Using the gene set of task 2 is an optional bonus (see below).
 
 ## Layout
 
@@ -62,15 +62,15 @@ Test on one chromosome: add `,CHROMS=21,OUT=$PWD/pipelines/task1/results_test`. 
 | `MASK=<bed>` / `MASK=none` | accessibility mask / no mask |
 | `MIN_ACCESSIBLE=0.5` | keep genes with at least this fraction of the CDS accessible |
 | `GENE_LIST`, `EXCLUDE_GENES` | own gene lists (one `gene_id` per line) |
-| `USE_TASK2_GENES` | `0` = own gene set; `1` = gene set of mini-task 2 when its results exist |
+| `USE_TASK2_GENES` | `0` = own gene set; `1` = gene set of task 2 when its results exist |
 | `OUT=<dir>` | output folder (default `results/`) |
 | `FORCE=1` | repeat finished chromosomes of step 2 |
 
 Tests: `python3 pipelines/task1/tests/run_tests.py`.
 
-## Bonus: same genes as mini-task 2
+## Bonus: same genes as Task 2
 
-To compare the mini-tasks on exactly the same genes, run mini-task 2 first and set `USE_TASK2_GENES=1`. This adds two steps: `gene_list_from_task2.py` builds the gene list (adding the codon check and common-deletion filter of mini-task 2), and `compare_with_task2.py` compares the results gene by gene (`comparison_task2.txt`).
+To compare the tasks on exactly the same genes, run Task 2 first and set `USE_TASK2_GENES=1`. This adds two steps: `gene_list_from_task2.py` builds the gene list (adding the codon check and common-deletion filter of task 2), and `compare_with_task2.py` compares the results gene by gene (`comparison_task2.txt`).
 
 
 ## Design decisions (and why)
@@ -89,7 +89,7 @@ To compare the mini-tasks on exactly the same genes, run mini-task 2 first and s
 | Choice | Why | Source |
 |---|---|---|
 | nucleotide diversity pi, per site `n/(n-1) * 2p(1-p)` | unbiased estimate of the mean pairwise difference | Nei & Li 1979 (PNAS 76:5269); Tajima 1983 (Genetics 105:437) |
-| Watterson's theta = S / a_n, a_n = sum 1/i | segregating sites per kb give a cross-check with mini-task 2 | Watterson 1975 (Theor Popul Biol 7:256) |
+| Watterson's theta = S / a_n, a_n = sum 1/i | segregating sites per kb give a cross-check with task 2 | Watterson 1975 (Theor Popul Biol 7:256) |
 | expected neutral spectrum | reference curve in the SFS figure | Fu 1995 (Theor Popul Biol 48:172) |
 | excess of rare variants in coding sequence | purifying selection and recent explosive growth of the human population | Keinan & Clark 2012 (Science 336:740); Fu et al. 2013 (Nature 493:216) |
 | Ts/Tv about 3 in coding SNVs, 2.0-2.1 genome-wide | quality check of the SNV set (step 6) | Bainbridge et al. 2011, as cited in PMC4308666 |
