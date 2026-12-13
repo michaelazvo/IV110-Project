@@ -1,0 +1,55 @@
+#!/bin/bash
+#PBS -N iv110_task1
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+# Mini-task 1: variant density and MAF distribution per gene family (CDS).
+# Submit from the project root:
+#   qsub -v PROJECT=$PWD,VENV=<venv with pandas> pipelines/task1/pbs/run_task1.pbs
+# Test on one chromosome:  qsub -v PROJECT=$PWD,VENV=<venv>,CHROMS=21,OUT=$PWD/pipelines/task1/results_test pipelines/task1/pbs/run_task1.pbs
+# Paths and settings: pipelines/task1/config.sh
+set -euo pipefail
+cd "${PROJECT:-$(cd "$(dirname "$0")/../../.." && pwd)}"
+set +u; if command -v module >/dev/null 2>&1; then module load bcftools; fi; set -u
+if [ -n "${VENV:-}" ]; then source "$VENV/bin/activate"; fi        # the bcftools module brings Python 3.7 + numpy + matplotlib, pandas comes from the venv
+python3 -c "import pandas, numpy, matplotlib" || { echo "python3 needs pandas, numpy, matplotlib: pass VENV=<venv> (see pipelines/task1/README.md)"; exit 1; }
+source pipelines/task1/config.sh
+mkdir -p "$OUT/genes" "$OUT/variants" "$OUT/results" "$FIGURES"
+FORCE="${FORCE:-0}"; export FORCE
+
+ARGS=()
+if [ -n "$MASK" ] && [ "$MASK" != none ]; then
+    test -s "$MASK" || { echo "mask not found: $MASK (download it as described in pipelines/task2/README.md, or set MASK=none)"; exit 1; }
+    ARGS+=(--mask "$MASK" --min-accessible "$MIN_ACCESSIBLE")
+fi
+if [ -z "$GENE_LIST" ] && [ "$USE_TASK2_GENES" = 1 ] && [ -s "$TASK2/results/genes_cds_all.tsv" ]; then
+    echo "0. gene list of mini-task 2  $(date +%H:%M)"
+    DEL=(); [ -s "$TASK2/results/genes_deletions.tsv" ] && DEL=(--deletions "$TASK2/results/genes_deletions.tsv")
+    python3 "$SCRIPTS/gene_list_from_task2.py" --genes-cds "$TASK2/results/genes_cds_all.tsv" "${DEL[@]}" \
+        --min-accessible "$MIN_ACCESSIBLE" --min-genes "$MIN_FAMILY_SIZE" --out "$OUT/gene_list_task2.txt"
+    GENE_LIST="$OUT/gene_list_task2.txt"
+fi
+[ -n "$GENE_LIST" ] && ARGS+=(--gene-list "$GENE_LIST")
+[ -n "$EXCLUDE_GENES" ] && ARGS+=(--exclude-genes "$EXCLUDE_GENES")
+
+echo "1. genes and CDS  $(date +%H:%M)"
+python3 "$SCRIPTS/01_prepare_genes.py" --annotation "$ANNOTATION" --gtf "$GTF" --outdir "$OUT/genes" \
+    --min-family-size "$MIN_FAMILY_SIZE" --max-n-fraction "$MAX_N_FRACTION" "${ARGS[@]}"
+echo "2. SNVs in the CDS, one chromosome per process  $(date +%H:%M)"
+bash "$SCRIPTS/02_extract_variants.sh"
+echo "3. counts per gene  $(date +%H:%M)"
+python3 "$SCRIPTS/03_count_variants.py" --genes "$OUT/genes/selected_genes.tsv" --cds "$OUT/genes/cds_intervals.tsv" \
+    --variants-dir "$OUT/variants" --outdir "$OUT/results" --chroms $CHROMS --rare "$RARE_MAF" --common "$COMMON_MAF" --n-alleles "$N_ALLELES"
+echo "4. families  $(date +%H:%M)"
+python3 "$SCRIPTS/04_family_summary.py" --gene-counts "$OUT/results/gene_counts.tsv" --out "$OUT/results/family_summary.tsv" --n-alleles "$N_ALLELES"
+echo "5. figures  $(date +%H:%M)"
+python3 "$SCRIPTS/05_plots.py" --indir "$OUT/results" --figdir "$FIGURES" --n-alleles "$N_ALLELES"
+echo "6. checks and summary  $(date +%H:%M)"
+python3 "$SCRIPTS/06_qc_literature.py" --outdir "$OUT" --n-alleles "$N_ALLELES" | tee "$OUT/qc_literature.txt"
+python3 "$SCRIPTS/08_summary.py" --outdir "$OUT" | tee "$OUT/summary.md"
+if [ -s "$TASK2/results/genes_cds_all.tsv" ]; then
+    echo "7. comparison with mini-task 2 (gene level)  $(date +%H:%M)"
+    python3 "$SCRIPTS/compare_with_task2.py" --mine "$OUT/results/gene_counts.tsv" --task2 "$TASK2/results/genes_cds_all.tsv" \
+        --n-alleles "$N_ALLELES" | tee "$OUT/comparison_task2.txt"
+fi
+echo "finished $(date)"
