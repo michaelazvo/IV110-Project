@@ -121,6 +121,3 @@ These are the numbers of the presentation: strict mask, with the bonus gene set 
 - Short reads map poorly in duplicated regions; the mask removes much of this, but not necessarily all.
 - Families with very few SNVs have a noisy MAF composition.
 - Only biallelic SNVs in the canonical CDS are analysed (no indels or non-coding variants).
-- Short reads map poorly in duplicated regions; the mask removes much of this, but not necessarily all.
-- Families with very few SNVs have a noisy MAF composition.
-- Only biallelic SNVs in the canonical CDS are analysed (no indels or non-coding variants).
