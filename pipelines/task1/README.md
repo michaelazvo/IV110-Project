@@ -12,8 +12,8 @@ task1/
 ├── config.sh            all paths and settings (the only place with paths)
 ├── pbs/run_task1.pbs    one MetaCentrum job that runs every step
 ├── scripts/             analysis scripts (take paths as arguments)
-├── tests/run_tests.py   21 checks on synthetic data, no cluster needed
-└── results/             outputs of a run (not in git)
+├── README.md            description of the code and how to run it
+└── tests/run_tests.py   21 checks on synthetic data, no cluster needed
 ```
 
 ## Steps
@@ -121,4 +121,3 @@ These are the numbers of the presentation: strict mask, with the bonus gene set 
 - Short reads map poorly in duplicated regions; the mask removes much of this, but not necessarily all.
 - Families with very few SNVs have a noisy MAF composition.
 - Only biallelic SNVs in the canonical CDS are analysed (no indels or non-coding variants).
-
