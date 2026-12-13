@@ -1,0 +1,18 @@
+#!/bin/bash
+#PBS -N run_pi
+#PBS -l select=1:ncpus=1:mem=8gb
+#PBS -l walltime=8:0:0
+#PBS -j oe
+
+cd "$PBS_O_WORKDIR" || exit 1
+
+module load bcftools
+module load py-matplotlib
+
+# repository root, passed with qsub:  qsub -v PROJECT=$PWD pipelines/task3/pbs/run_pi.pbs
+source "$PROJECT/pipelines/task3/config.sh"
+
+# pilot on chr22:  qsub -v PROJECT=$PWD,CHROMS=22 pipelines/task3/pbs/run_pi.pbs
+if [ -n "${CHROMS_OVERRIDE:-}" ]; then CHROMS="$CHROMS_OVERRIDE"; fi
+
+python3 "$PROJECT/pipelines/task3/scripts/compute_pi.py" --chroms $CHROMS --mask "$MASK"
